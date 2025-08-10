@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b5cff">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>IV Charting (PWA v3)</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>@media print{header,nav,.footer,.row button:not(.printable){display:none!important}body{background:#fff}}</style>
+</head>
+<body>
+  <header class="appbar">
+    <div class="title"><div class="large-title">IV Charting</div><div class="subhead">Epic-style navigator • Mobile-tuned</div></div>
+    <button id="btnInstall" class="ghost">Install</button>
+  </header>
+
+  <!-- Login -->
+  <div id="loginScreen" class="login-wrap">
+    <div class="login-card">
+      <h2>IV Charting</h2>
+      <p class="muted">Login (prototype only)</p>
+      <input id="username" placeholder="Username">
+      <input id="password" type="password" placeholder="Password">
+      <button id="btnLogin" class="primary">Login</button>
+      <button id="btnCreateUser" class="ghost">Create user (local)</button>
+      <p class="muted tiny">Local encrypted storage for demo. Not HIPAA.</p>
+    </div>
+  </div>
+
+  <main id="app" class="hidden">
+    <nav class="tabs" role="tablist" aria-label="Navigator">
+      <button class="tab active" data-tab="today">Today</button>
+      <button class="tab" data-tab="triage">Triage</button>
+      <button class="tab" data-tab="intake">Intake</button>
+      <button class="tab" data-tab="vitals">Vitals</button>
+      <button class="tab" data-tab="iv">IV Access</button>
+      <button class="tab" data-tab="emar">eMAR</button>
+      <button class="tab" data-tab="discharge">Discharge</button>
+    </nav>
+
+    <section id="today" class="panel active" role="tabpanel">
+      <div class="card">
+        <h3>Encounters Today</h3>
+        <div id="encounterList" class="list"></div>
+        <button id="btnNewEncounter" class="primary">New Encounter</button>
+      </div>
+    </section>
+
+    <section id="triage" class="panel" role="tabpanel">
+      <form id="formTriage" class="card form">
+        <h3>Triage</h3>
+        <label>Chief Complaint<input name="cc" placeholder="e.g., Dehydration, Migraine, Fatigue" required></label>
+        <div class="grid2">
+          <label>Onset<input name="onset" placeholder="e.g., 2 days ago"></label>
+          <label>Severity (0–10)<input name="severity" type="number" min="0" max="10" inputmode="numeric"></label>
+        </div>
+        <label>Associated Symptoms<textarea name="sx" placeholder="nausea, lightheadedness, myalgias"></textarea></label>
+        <fieldset>
+          <legend>Contraindication Screen</legend>
+          <label><input type="checkbox" name="contra" value="Pregnant"> Pregnant</label>
+          <label><input type="checkbox" name="contra" value="Chest pain/SOB"> Chest pain/SOB</label>
+          <label><input type="checkbox" name="contra" value="Severe renal disease"> Severe renal disease</label>
+          <label><input type="checkbox" name="contra" value="Allergy to planned meds"> Allergy to planned meds</label>
+        </fieldset>
+        <div class="row"><button type="submit" class="primary">Save Triage</button></div>
+      </form>
+      <div id="triageSummary" class="card"></div>
+    </section>
+
+    <section id="intake" class="panel" role="tabpanel">
+      <form id="formIntake" class="card form">
+        <h3>Patient Intake</h3>
+        <label>First Name<input name="firstName" required></label>
+        <label>Last Name<input name="lastName" required></label>
+        <label>DOB<input name="dob" type="date" required></label>
+        <label>Allergies<textarea name="allergies" placeholder="Comma-separated"></textarea></label>
+        <label>Medications<textarea name="meds" placeholder="Comma-separated"></textarea></label>
+        <label>PMH<textarea name="pmh"></textarea></label>
+        <div class="row">
+          <button type="submit" class="primary">Save Intake</button>
+          <button type="button" id="btnNewConsent" class="ghost">Consent (Sign)</button>
+        </div>
+      </form>
+      <div id="consentBox" class="card hidden">
+        <h3>Consent</h3>
+        <p>By signing, patient agrees to IV therapy under standing orders and acknowledges risks/benefits.</p>
+        <canvas id="sigPad" width="600" height="180" class="sig"></canvas>
+        <div class="row">
+          <button id="btnClearSig" class="ghost">Clear</button>
+          <button id="btnSaveSig" class="primary">Save Consent</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="vitals" class="panel" role="tabpanel">
+      <form id="formVitals" class="card form">
+        <h3>Vitals (Flowsheet)</h3>
+        <label>Timepoint
+          <select name="timepoint"><option value="pre">Pre</option><option value="mid">Mid</option><option value="post">Post</option></select>
+        </label>
+        <div class="grid2">
+          <label>HR<input name="hr" type="number" inputmode="numeric"></label>
+          <label>RR<input name="rr" type="number" inputmode="numeric"></label>
+          <label>BP Sys<input name="bps" type="number" inputmode="numeric"></label>
+          <label>BP Dia<input name="bpd" type="number" inputmode="numeric"></label>
+          <label>Temp (°F)<input name="temp" type="number" step="0.1" inputmode="decimal"></label>
+          <label>SpO₂ (%)<input name="spo2" type="number" inputmode="numeric"></label>
+        </div>
+        <div class="row">
+          <button type="submit" class="primary">Add Row</button>
+          <button type="button" id="btnExportVitals" class="ghost">Export CSV</button>
+        </div>
+      </form>
+      <div class="card">
+        <table id="vitalsTable"><thead><tr><th>When</th><th>TP</th><th>HR</th><th>RR</th><th>BP</th><th>Temp</th><th>SpO₂</th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+
+    <section id="iv" class="panel" role="tabpanel">
+      <form id="formIV" class="card form">
+        <h3>IV Access</h3>
+        <label>Site<select name="site"><option>Left AC</option><option>Right AC</option><option>Left Hand</option><option>Right Hand</option></select></label>
+        <label>Gauge<select name="gauge"><option>18g</option><option>20g</option><option>22g</option><option>24g</option></select></label>
+        <label>Attempts<input name="attempts" type="number" inputmode="numeric" value="1"></label>
+        <label>Notes<textarea name="notes"></textarea></label>
+        <div class="row"><button type="submit" class="primary">Save IV</button></div>
+      </form>
+      <div id="ivSummary" class="card"></div>
+    </section>
+
+    <section id="emar" class="panel" role="tabpanel">
+      <form id="formEMAR" class="card form">
+        <h3>eMAR</h3>
+        <label>Product<input name="product" placeholder="e.g., 0.9% NaCl 1L"></label>
+        <div class="grid2">
+          <label>Lot #<input name="lot"></label>
+          <label>Expiration<input name="exp" type="date"></label>
+          <label>Dose<input name="dose" type="number" inputmode="decimal"></label>
+          <label>Units<input name="units" placeholder="mL, mg..."></label>
+          <label>Route<input name="route" value="IV"></label>
+          <label>Rate<input name="rate" placeholder="mL/hr or gtt/min"></label>
+        </div>
+        <div class="row">
+          <button type="button" id="btnScan" class="ghost">Scan Barcode</button>
+          <button type="submit" class="primary">Add to eMAR</button>
+          <button type="button" id="btnExportEMAR" class="ghost">Export CSV</button>
+        </div>
+        <video id="preview" class="hidden" autoplay playsinline></video>
+      </form>
+      <div class="card">
+        <table id="emarTable"><thead><tr><th>When</th><th>Product</th><th>Lot</th><th>Exp</th><th>Dose</th><th>Units</th><th>Route</th><th>Rate</th></tr></thead></table>
+        <tbody id="emarBody"></tbody>
+      </div>
+    </section>
+
+    <section id="discharge" class="panel" role="tabpanel">
+      <div class="card">
+        <h3>Discharge Summary</h3>
+        <textarea id="courseNotes" class="card form" style="min-height:90px" placeholder="Type course notes (SmartPhrases: /uneventful, /ivstart, /md)"></textarea>
+        <div id="dischargePreview" class="note"></div>
+        <div class="row">
+          <button id="btnGenDischarge" class="primary printable">Generate Summary</button>
+          <button id="btnPrint" class="ghost printable">Print/Save as PDF</button>
+          <button id="btnExportAll" class="ghost">Export All (JSON)</button>
+        </div>
+        <p class="muted">Prototype only — not for real PHI. Offline capable.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer hidden" id="appFooter">PWA Prototype • Offline-ready</footer>
+
+  <div id="smartModal" class="login-wrap hidden">
+    <div class="login-card">
+      <h3>SmartPhrases</h3>
+      <p class="muted">Shortcuts in notes (e.g., /uneventful) expand automatically.</p>
+      <ul style="margin-top:6px">
+        <li><code>/uneventful</code> → “Infusion tolerated well with no adverse events…”</li>
+        <li><code>/ivstart</code> → IV start template</li>
+        <li><code>/md</code> → MD notified phrase</li>
+      </ul>
+      <button id="btnCloseSmart" class="primary">Close</button>
+    </div>
+  </div>
+
+  <script src="crypto.js"></script>
+  <script src="db.js"></script>
+  <script src="app.js"></script>
+  <script>if('serviceWorker'in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script>
+</body>
+</html>*{box-sizing:border-box}
+html,body{margin:0;padding:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a;background:#f7f7fb}
+:root{
+  --brand:#0b5cff;--brand-ink:#0a2c7d;--ink:#0f172a;--muted:#64748b;--card:#fff;--pill:#0a84ff1a;--tab-active:#0b5cff
+}
+.appbar{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:linear-gradient(90deg,var(--brand),#4b6bff);color:#fff;border-bottom:1px solid #3450ff;z-index:9}
+.large-title{font-size:22px;font-weight:800;color:#0a2c7d;margin:0}
+.subhead{font-size:13px;color:#e6e9ff;margin:2px 0 0}
+.ghost{background:transparent;border:1px solid rgba(255,255,255,.85);color:#fff;border-radius:10px;padding:8px 12px}
+.primary{background:var(--brand);color:#fff;border:none;border-radius:10px;padding:10px 14px;font-weight:700}
+.tabs{display:flex;gap:10px;padding:12px 12px;overflow:auto;background:transparent;position:sticky;top:54px;z-index:8}
+.tab{border:none;background:var(--pill);padding:10px 14px;border-radius:999px;font-weight:700;color:var(--brand-ink)}
+.tab.active{background:var(--tab-active);color:#fff}
+.panel{display:none;padding:12px}
+.panel.active{display:block}
+.card{background:var(--card);border:1px solid #e2e8f0;border-radius:14px;padding:12px;margin:10px 0;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.form label{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.form input,.form select,.form textarea{padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.list{display:flex;flex-direction:column;gap:8px}
+table{width:100%;border-collapse:collapse}
+th,td{border-bottom:1px solid #e2e8f0;padding:8px;text-align:left;font-size:14px}
+.sig{border:1px dashed #94a3b8;border-radius:12px;background:#fff}
+.note{white-space:pre-wrap;background:#f1f5f9;border-radius:10px;padding:12px}
+.muted{color:#64748b;font-size:12px}
+.hidden{display:none}
+.login-wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b5cff11;backdrop-filter:saturate(120%) blur(4px);z-index:99}
+.login-card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 6px 30px rgba(0,0,0,.12);padding:22px;min-width:280px;max-width:360px;display:flex;flex-direction:column;gap:10px}
+.login-card input{padding:12px;border:1px solid #cbd5e1;border-radius:10px}
+.tiny{font-size:11px}
+.footer{padding:16px;color:#475569;text-align:center}
+code{background:#e2e8f0;padding:2px 6px;border-radius:6px}
+@media (min-width:900px){ main{max-width:960px;margin:0 auto} }{
+  "name": "IV Charting (PWA v3)",
+  "short_name": "IV Charting",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f7f7fb",
+  "theme_color": "#0b5cff",
+  "icons": []
+}const CACHE='iv-pwa-v3';
+const ASSETS=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))))});
+self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).catch(()=>caches.match('./'))))});const CryptoHelper={
+  _enc:new TextEncoder(),_dec:new TextDecoder(),
+  async deriveKey(passphrase){
+    const salt = await CryptoHelper._getSalt();
+    const base = await crypto.subtle.importKey('raw',CryptoHelper._enc.encode(passphrase),{name:'PBKDF2'},false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:120000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  },
+  async _getSalt(){
+    let salt=localStorage.getItem('salt');
+    if(!salt){const a=crypto.getRandomValues(new Uint8Array(16));salt=btoa(String.fromCharCode(...a));localStorage.setItem('salt',salt)}
+    const bin=Uint8Array.from(atob(salt),c=>c.charCodeAt(0));return bin.buffer;
+  },
+  async encryptJson(key,obj){
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const data=CryptoHelper._enc.encode(JSON.stringify(obj));
+    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,data);
+    return {iv:btoa(String.fromCharCode(...iv)),ct:btoa(String.fromCharCode(...new Uint8Array(ct)))};
+  },
+  async decryptJson(key,p){
+    const iv=Uint8Array.from(atob(p.iv),c=>c.charCodeAt(0));
+    const ct=Uint8Array.from(atob(p.ct),c=>c.charCodeAt(0));
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);
+    return JSON.parse(CryptoHelper._dec.decode(new Uint8Array(pt)));
+  }
+};const DB={
+  _db:null,_key:null,
+  async init(key){
+    DB._key=key;
+    DB._db=await new Promise((res,rej)=>{
+      const req=indexedDB.open('iv-charting',1);
+      req.onupgradeneeded=()=>{const db=req.result; if(!db.objectStoreNames.contains('encounters')) db.createObjectStore('encounters',{keyPath:'id'}); if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta',{keyPath:'k'})};
+      req.onsuccess=()=>res(req.result); req.onerror=()=>rej(req.error);
+    });
+  },
+  async saveEncounter(enc){const payload=await CryptoHelper.encryptJson(DB._key,enc);return DB._tx('encounters','readwrite',s=>s.put({id:enc.id,payload}))},
+  async getEncounter(id){const rec=await DB._tx('encounters','readonly',s=>s.get(id)); if(!rec) return null; return CryptoHelper.decryptJson(DB._key,rec.payload)},
+  async listEncounters(){const all=await DB._tx('encounters','readonly',s=>s.getAll()); const out=[]; for(const r of all){out.push(await CryptoHelper.decryptJson(DB._key,r.payload))} out.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)); return out},
+  async _tx(name,mode,fn){return new Promise((res,rej)=>{const tx=DB._db.transaction(name,mode);const store=tx.objectStore(name);const r=fn(store);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+};// --- Auth (prototype local users) + encrypted DB ---
+let currentUser=null;
+async function ensureUserStore(){
+  const req=indexedDB.open('iv-charting',2);
+  req.onupgradeneeded=()=>{const db=req.result; if(!db.objectStoreNames.contains('users')) db.createObjectStore('users',{keyPath:'username'})};
+  await new Promise((r,j)=>{req.onsuccess=()=>{req.result.close();r()};req.onerror=()=>j(req.error)})
+}
+ensureUserStore();
+async function usersTx(mode,fn){return new Promise((resolve,reject)=>{const req=indexedDB.open('iv-charting',2);req.onsuccess=()=>{const db=req.result;const tx=db.transaction(['users'],mode);const store=tx.objectStore('users');const r=fn(store);r.onsuccess=()=>{db.close();resolve(r.result)};r.onerror=()=>{db.close();reject(r.error)}};req.onerror=()=>reject(req.error)})}
+async function createUser(username,password){username=(username||'').trim(); if(!username) throw new Error('Username required'); const salt=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))); await usersTx('readwrite',s=>s.put({username,salt,createdAt:Date.now()})); return true;}
+async function login(username,password){const u=await usersTx('readonly',s=>s.get(username)); if(!u) throw new Error('User not found'); const key=await CryptoHelper.deriveKey(password); await DB.init(key); currentUser=username; return true;}
+
+// --- UI hooks ---
+const loginScreen=document.getElementById('loginScreen'); const appMain=document.getElementById('app'); const appFooter=document.getElementById('appFooter');
+document.getElementById('btnCreateUser').addEventListener('click', async ()=>{try{await createUser(username.value,password.value); alert('User created. Now log in.')}catch(e){alert(e.message)}});
+document.getElementById('btnLogin').addEventListener('click', async ()=>{try{await login(username.value,password.value); await loadState(); loginScreen.classList.add('hidden'); appMain.classList.remove('hidden'); appFooter.classList.remove('hidden');}catch(e){alert(e.message)}});
+
+// Tabs
+function switchTab(id){document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===id));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===id))}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+
+// Data state
+let state={encounters:[],current:null};
+async function loadState(){state.encounters=await DB.listEncounters(); renderAll()}
+function getCurrent(){if(!state.current && state.encounters[0]) state.current=state.encounters[0].id; return state.encounters.find(e=>e.id===state.current)||null}
+async function persist(enc){await DB.saveEncounter(enc); await loadState()}
+
+// Today
+function renderToday(){const list=document.getElementById('encounterList'); list.innerHTML=''; state.encounters.forEach(enc=>{const div=document.createElement('div');div.className='card';const p=enc.patient;const name=(p.firstName||'New')+' '+(p.lastName||'Encounter');const cc=enc.triage?.cc?` • CC: ${enc.triage.cc}`:'';div.innerHTML=`<strong>${name.trim()}</strong><br><small>${new Date(enc.createdAt).toLocaleString()}${cc}</small>`;div.onclick=()=>{state.current=enc.id; renderAll(); switchTab('triage')};list.appendChild(div)})}
+document.getElementById('btnNewEncounter').addEventListener('click', async ()=>{const enc={id:'enc_'+Date.now(),createdAt:new Date().toISOString(),patient:{firstName:'',lastName:'',dob:'',allergies:[],meds:[],pmh:''},triage:null,consent:null,vitals:[],iv:null,emar:[]}; state.encounters.unshift(enc); state.current=enc.id; await persist(enc); switchTab('triage')});
+
+// Triage
+document.getElementById('formTriage').addEventListener('submit', async e=>{e.preventDefault();const enc=getCurrent(); if(!enc) return; const fd=new FormData(e.target); enc.triage={ts:new Date().toISOString(),cc:fd.get('cc')||'',onset:fd.get('onset')||'',severity:fd.get('severity')||'',sx:fd.get('sx')||'',contra:fd.getAll('contra')}; await persist(enc); alert('Triage saved')});
+function renderTriage(){const enc=getCurrent(); const box=document.getElementById('triageSummary'); if(!enc||!box) return; if(!enc.triage){box.innerHTML='<em>No triage recorded.</em>';return} const t=enc.triage; box.innerHTML=`<strong>Chief Complaint:</strong> ${t.cc}<br><strong>Onset:</strong> ${t.onset} • <strong>Severity:</strong> ${t.severity}<br><strong>Symptoms:</strong> ${t.sx||'—'}<br><strong>Contraindications:</strong> ${(t.contra||[]).join(', ')||'None'}`}
+
+// Intake + Consent
+document.getElementById('formIntake').addEventListener('submit', async e=>{e.preventDefault();const enc=getCurrent(); if(!enc) return; const fd=new FormData(e.target); enc.patient.firstName=fd.get('firstName')||''; enc.patient.lastName=fd.get('lastName')||''; enc.patient.dob=fd.get('dob')||''; enc.patient.allergies=(fd.get('allergies')||'').split(',').map(s=>s.trim()).filter(Boolean); enc.patient.meds=(fd.get('meds')||'').split(',').map(s=>s.trim()).filter(Boolean); enc.patient.pmh=fd.get('pmh')||''; await persist(enc); alert('Intake saved')});
+let drawing=false,ctx,sigPad=document.getElementById('sigPad');
+function initSig(){if(!sigPad) return; ctx=sigPad.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,sigPad.width,sigPad.height); ctx.strokeStyle='#111'; ctx.lineWidth=2; const get=e=>(e.touches?e.touches[0]:e); const start=e=>{drawing=true;const r=sigPad.getBoundingClientRect();ctx.beginPath();ctx.moveTo(get(e).clientX-r.left,get(e).clientY-r.top)}; const move=e=>{if(!drawing)return;const r=sigPad.getBoundingClientRect();ctx.lineTo(get(e).clientX-r.left,get(e).clientY-r.top);ctx.stroke()}; const end=()=>{drawing=false}; ['mousedown','mousemove','mouseup','mouseleave'].forEach(v=>sigPad.addEventListener(v,{mousedown:start,mousemove:move,mouseup:end,mouseleave:end}[v])); ['touchstart','touchmove','touchend'].forEach(v=>sigPad.addEventListener(v,v==='touchstart'?start:v==='touchmove'?move:end,{passive:true}))}
+initSig();
+document.getElementById('btnNewConsent').addEventListener('click',()=>document.getElementById('consentBox').classList.remove('hidden'));
+document.getElementById('btnClearSig').addEventListener('click',()=>initSig());
+document.getElementById('btnSaveSig').addEventListener('click', async ()=>{const enc=getCurrent(); if(!enc) return; enc.consent={image:sigPad.toDataURL('image/png'),ts:new Date().toISOString()}; document.getElementById('consentBox').classList.add('hidden'); await persist(enc); alert('Consent saved')});
+
+// Vitals
+function renderVitals(){const enc=getCurrent(); const tbody=document.querySelector('#vitalsTable tbody'); if(!enc||!tbody) return; tbody.innerHTML=''; enc.vitals.forEach(v=>{const tr=document.createElement('tr'); tr.innerHTML=`<td>${new Date(v.ts).toLocaleTimeString()}</td><td>${v.tp}</td><td>${v.hr||''}</td><td>${v.rr||''}</td><td>${v.bps||''}/${v.bpd||''}</td><td>${v.temp||''}</td><td>${v.spo2||''}</td>`; tbody.appendChild(tr)})}
+document.getElementById('formVitals').addEventListener('submit', async e=>{e.preventDefault();const enc=getCurrent(); if(!enc) return; const fd=new FormData(e.target); enc.vitals.push({ts:new Date().toISOString(),tp:fd.get('timepoint')||'pre',hr:fd.get('hr')||'',rr:fd.get('rr')||'',bps:fd.get('bps')||'',bpd:fd.get('bpd')||'',temp:fd.get('temp')||'',spo2:fd.get('spo2')||''}); await persist(enc); e.target.reset()});
+document.getElementById('btnExportVitals').addEventListener('click',()=>{const enc=getCurrent(); if(!enc) return; const rows=[['When','TP','HR','RR','BP Sys','BP Dia','Temp','SpO2']].concat(enc.vitals.map(v=>[v.ts,v.tp,v.hr,v.rr,v.bps,v.bpd,v.temp,v.spo2])); downloadCSV(rows,'vitals.csv')});
+
+// IV
+function renderIV(){const enc=getCurrent(); const box=document.getElementById('ivSummary'); if(!enc||!box) return; box.innerHTML=enc.iv?`<strong>Site:</strong> ${enc.iv.site} • <strong>Gauge:</strong> ${enc.iv.gauge} • <strong>Attempts:</strong> ${enc.iv.attempts}<br>${enc.iv.notes||''}`:'<em>No IV access recorded.</em>'}
+document.getElementById('formIV').addEventListener('submit', async e=>{e.preventDefault();const enc=getCurrent(); if(!enc) return; const fd=new FormData(e.target); enc.iv={site:fd.get('site'),gauge:fd.get('gauge'),attempts:fd.get('attempts')||'1',notes:fd.get('notes')||''}; await persist(enc)});
+
+// eMAR + Barcode (with basic GS1 parsing)
+function renderEMAR(){const enc=getCurrent(); const body=document.getElementById('emarBody'); if(!enc||!body) return; body.innerHTML=''; enc.emar.forEach(m=>{const tr=document.createElement('tr'); tr.innerHTML=`<td>${new Date(m.ts).toLocaleTimeString()}</td><td>${m.product}</td><td>${m.lot||''}</td><td>${m.exp||''}</td><td>${m.dose||''}</td><td>${m.units||''}</td><td>${m.route||''}</td><td>${m.rate||''}</td>`; body.appendChild(tr)})}
+document.getElementById('formEMAR').addEventListener('submit', async e=>{e.preventDefault();const enc=getCurrent(); if(!enc) return; const fd=new FormData(e.target); enc.emar.push({ts:new Date().toISOString(),product:fd.get('product')||'',lot:fd.get('lot')||'',exp:fd.get('exp')||'',dose:fd.get('dose')||'',units:fd.get('units')||'',route:fd.get('route')||'IV',rate:fd.get('rate')||''}); await persist(enc); e.target.reset()});
+document.getElementById('btnExportEMAR').addEventListener('click',()=>{const enc=getCurrent(); if(!enc) return; const rows=[['When','Product','Lot','Exp','Dose','Units','Route','Rate']].concat(enc.emar.map(m=>[m.ts,m.product,m.lot,m.exp,m.dose,m.units,m.route,m.rate])); downloadCSV(rows,'emar.csv')});
+
+function parseGS1(v){const out={}; let i=0; while(i<v.length){ if(v[i]!=='('){i++;continue} const end=v.indexOf(')',i+1); if(end<0) break; const code=v.slice(i+1,end); i=end+1; if(code==='01'){out.gtin=v.slice(i,i+14); i+=14} else if(code==='17'){out.exp=v.slice(i,i+6); i+=6} else if(code==='10'){let j=i; while(j<v.length && v[j]!=='(') j++; out.lot=v.slice(i,j); i=j} else {while(i<v.length && v[i]!=='(') i++}} if(out.exp&&out.exp.length===6){const yy=out.exp.slice(0,2),mm=out.exp.slice(2,4),dd=out.exp.slice(4,6); out.expISO=`20${yy}-${mm}-${dd}`} return out}
+const btnScan=document.getElementById('btnScan'); const video=document.getElementById('preview');
+btnScan.addEventListener('click', async ()=>{if(!('BarcodeDetector'in window)){alert('Barcode Detector not supported. Enter fields manually.');return} try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); video.srcObject=stream; video.classList.remove('hidden'); const detector=new BarcodeDetector({formats:['code_128','code_39','ean_13','qr_code']}); const loop=async()=>{ if(video.readyState===4){const bmp=await createImageBitmap(video); try{const codes=await detector.detect(bmp); if(codes&&codes[0]){const val=codes[0].rawValue||codes[0].displayValue||''; const info=parseGS1(val); const lotEl=document.querySelector('input[name=\"lot\"]'); const expEl=document.querySelector('input[name=\"exp\"]'); if(info.lot) lotEl.value=info.lot; if(info.expISO) expEl.value=info.expISO; if(!info.lot && val) lotEl.value=val; stop(); return}}catch{}} requestAnimationFrame(loop)}; const stop=()=>{stream.getTracks().forEach(t=>t.stop()); video.classList.add('hidden')}; loop()}catch{alert('Camera access failed. Enter manually.')}});
+
+// Discharge + SmartPhrases
+const Smart={phrases:{'/uneventful':'Infusion tolerated well with no adverse events observed. Vitals remained stable throughout.','/ivstart':'IV started using aseptic technique. Catheter secured; site clean/dry/intact. Patient tolerated insertion without complication.','/md':'Medical director notified; recommendations reviewed and followed.'},expand:t=>t.replace(/\\/(uneventful|ivstart|md)\\b/g,m=>Smart.phrases[m]||m)};
+function renderDischarge(){const enc=getCurrent(); const box=document.getElementById('dischargePreview'); if(!enc||!box) return; const p=enc.patient; const name=`${p.firstName||''} ${p.lastName||''}`.trim(); const t=enc.triage; const triage=t?`Chief Complaint: ${t.cc}\\nOnset: ${t.onset}  Severity: ${t.severity}\\nSymptoms: ${t.sx||'—'}\\nContraindications: ${(t.contra||[]).join(', ')||'None'}\\n`:''; const vitals=enc.vitals.map(v=>` • ${new Date(v.ts).toLocaleTimeString()} [${v.tp}] HR ${v.hr} RR ${v.rr} BP ${v.bps}/${v.bpd} T ${v.temp} SpO2 ${v.spo2}`).join('\\n'); const emar=enc.emar.map(m=>` • ${new Date(m.ts).toLocaleTimeString()} ${m.product} (Lot ${m.lot} Exp ${m.exp}) ${m.dose}${m.units} ${m.route} @ ${m.rate}`).join('\\n'); const course=Smart.expand(enc.course||'Infusion tolerated well with no adverse events observed. Provided aftercare and return precautions.'); box.textContent=`Patient: ${name}\\nDOB: ${p.dob}\\n\\n${triage}IV Access: ${enc.iv? enc.iv.site+' '+enc.iv.gauge:'N/A'}\\n\\nVitals:\\n${vitals||' • none'}\\n\\nAdministered (eMAR):\\n${emar||' • none'}\\n\\nCourse: ${course}\\nClinician: ${currentUser||'(you)'}  Date: ${new Date().toLocaleString()}`;}
+document.getElementById('btnGenDischarge').addEventListener('click',()=>{const enc=getCurrent(); if(!enc) return; enc.course=document.getElementById('courseNotes').value; persist(enc); renderDischarge()});
+document.getElementById('btnPrint').addEventListener('click',()=>window.print());
+
+// Utilities
+function renderAll(){renderToday();renderTriage();renderVitals();renderIV();renderEMAR();renderDischarge()}
+function downloadCSV(rows,filename){const csv=rows.map(r=>r.map(x=>`"${String(x||'').replaceAll('"','""')}"`).join(',')).join('\\n'); const blob=new Blob([csv],{type:'text/csv'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url;a.download=filename;a.click(); URL.revokeObjectURL(url)}
+let deferredPrompt; window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e; document.getElementById('btnInstall').style.display='inline-block'}); document.getElementById('btnInstall').addEventListener('click',async()=>{if(!deferredPrompt)return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt=null; document.getElementById('btnInstall').style.display='none'});
+document.querySelector('.title').addEventListener('dblclick',()=>document.getElementById('smartModal').classList.remove('hidden')); document.getElementById('btnCloseSmart').addEventListener('click',()=>document.getElementById('smartModal').classList.add('hidden'));
